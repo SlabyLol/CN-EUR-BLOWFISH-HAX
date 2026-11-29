@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cubic Ninja QR Builder (Verified Byte-Swap)</title>
+<style>
+  body {
+    background: #111;
+    color: #00ff66;
+    font-family: monospace;
+    padding: 15px;
+    max-width: 600px;
+    margin: auto;
+  }
+  h2 { text-align: center; color: #ff3377; }
+  .card {
+    background: #1c1c1c;
+    border: 1px solid #333;
+    padding: 15px;
+    border-radius: 8px;
+    margin-bottom: 15px;
+  }
+  label { display: block; margin-bottom: 6px; color: #fff; font-weight: bold; }
+  input[type="text"], input[type="file"], select {
+    width: 100%;
+    box-sizing: border-box;
+    background: #262626;
+    color: #00ff66;
+    border: 1px solid #00ff66;
+    padding: 10px;
+    margin-bottom: 12px;
+    font-family: inherit;
+    font-size: 15px;
+  }
+  button {
+    width: 100%;
+    background: #ff3377;
+    color: #fff;
+    border: none;
+    padding: 14px;
+    font-size: 16px;
+    font-weight: bold;
+    border-radius: 6px;
+    cursor: pointer;
+    margin-bottom: 8px;
+  }
+  button.secondary {
+    background: #008844;
+  }
+  #qr-wrap {
+    background: #ffffff;
+    padding: 28px;
+    margin: 20px auto;
+    display: none;
+    text-align: center;
+    border-radius: 4px;
+  }
+  canvas { max-width: 100%; height: auto; image-rendering: pixelated; }
+  #log {
+    background: #000;
+    border: 1px solid #333;
+    padding: 10px;
+    font-size: 12px;
+    color: #ccc;
+    white-space: pre-wrap;
+  }
+</style>
+</head>
+<body>
+
+  <h2>CUBIC NINJA // QR BUILDER</h2>
+
+  <div class="card">
+    <label>Mode</label>
+    <select id="modeSelect">
+      <option value="exploit">Exploit Mode (Inject "Lol" Overflow at 0xA8)</option>
+      <option value="clean">Clean Test Mode (Unmodified sploit_proto.bin)</option>
+    </select>
+
+    <label>Custom Payload Text</label>
+    <input type="text" id="payloadText" value="Lol" maxlength="32">
+
+    <button id="buildBtn">Generate QR Code</button>
+    <button id="dlBtn" class="secondary" style="display:none;">Download PNG</button>
+  </div>
+
+  <div id="manualCard" class="card" style="display:none;">
+    <label>Manual Fallback (if not hosted on GitHub Pages)</label>
+    <input type="file" id="protoFile" accept=".bin">
+    <input type="file" id="bfFile" accept=".bin">
+    <button id="manualBtn">Load Selected Files</button>
+  </div>
+
+  <div id="qr-wrap">
+    <canvas id="qrCanvas"></canvas>
+  </div>
+
+  <div id="log">Loading files from repo...</div>
+
+<script>
+let protoBuffer = null;
+let bfBuffer = null;
+const logEl = document.getElementById("log");
+
+function log(msg) {
+  logEl.textContent += "\n" + msg;
+}
+
+function compressLZ10(input) {
+  const out = [];
+  const len = input.length;
+  out.push(0x10, len & 0xFF, (len >> 8) & 0xFF, (len >> 16) & 0xFF);
+
+  let i = 0, bodyLen = 0;
+  while (i < len) {
+    let flags = 0;
+    const chunk = [];
+    for (let bit = 0; bit < 8; bit++) {
+      if (i >= len) break;
+      let bestLen = 0, bestDisp = 0;
+      const maxSearch = Math.min(i, 4096);
+      const maxMatch = Math.min(len - i, 18);
+
+      for (let d = 2; d <= maxSearch; d++) {
+        let mLen = 0;
+        while (mLen < maxMatch && input[i - d + (mLen % d)] === input[i + mLen]) {
+          mLen++;
+        }
+        if (mLen >= 3 && mLen > bestLen) {
+          bestLen = mLen;
+          bestDisp = d;
+          if (bestLen === 18) break;
+        }
+      }
+
+      if (bestLen >= 3) {
+        flags |= (1 << (7 - bit));
+        const c = bestLen - 3;
+        const d = bestDisp - 1;
+        chunk.push((c << 4) | (d >> 8), d & 0xFF);
+        i += bestLen;
+      } else {
+        chunk.push(input[i]);
+        i++;
+      }
+    }
+    out.push(flags, ...chunk);
+    bodyLen += 1 + chunk.length;
+  }
+
+  const padding = 8 - ((bodyLen + 7 + 4) % 8);
+  for (let p = 0; p < padding; p++) out.push(0x00);
+
+  return { data: new Uint8Array(out), padding };
+}
+
+function calcCRC(dataSlice) {
+  const poly = 0x04C11DB7;
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < dataSlice.length; i++) {
+    crc ^= (dataSlice[i] << 24);
+    for (let b = 0; b < 8; b++) {
+      crc = ((crc & 0x80000000) === 0) ? ((crc << 1) >>> 0) : (((crc << 1) ^ poly) >>> 0);
+    }
+  }
+  return (~crc) >>> 0;
+}
+
+function encryptBlowfish(data, bfBuf) {
+  const view = new DataView(bfBuf);
+  const P = new Uint32Array(18);
+  for (let i = 0; i < 18; i++) P[i] = view.getUint32(i * 4, true);
+
+  const S0 = new Uint32Array(256);
+  const S1 = new Uint32Array(256);
+  const S2 = new Uint32Array(256);
+  const S3 = new Uint32Array(256);
+  const S = [S0, S1, S2, S3];
+
+  let off = 18 * 4;
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 256; j++) {
+      S[i][j] = view.getUint32(off, true);
+      off += 4;
+    }
+  }
+
+  function F(xl) {
+    const a = (xl >>> 24) & 0xFF;
+    const b = (xl >>> 16) & 0xFF;
+    const c = (xl >>> 8) & 0xFF;
+    const d = xl & 0xFF;
+    return (((S0[a] + S1[b]) >>> 0) ^ S2[c]) + S3[d] >>> 0;
+  }
+
+  const out = new Uint8Array(data.length);
+  const inView = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const outView = new DataView(out.buffer);
+
+  for (let k = 0; k < data.length; k += 8) {
+    let xl = inView.getUint32(k, true);
+    let xr = inView.getUint32(k + 4, true);
+    for (let i = 0; i < 16; i++) {
+      xl = (xl ^ P[i]) >>> 0;
+      xr = (F(xl) ^ xr) >>> 0;
+      const t = xl; xl = xr; xr = t;
+    }
+    const t = xl; xl = xr; xr = t;
+    xr = (xr ^ P[16]) >>> 0;
+    xl = (xl ^ P[17]) >>> 0;
+
+    outView.setUint32(k, xl, true);
+    outView.setUint32(k + 4, xr, true);
+  }
+
+  // Exact Byte-Swap Quirk from crypt.py
+  const l = out.length;
+  const v = out[0];
+  out[0] = out[1];
+  out[1] = out[l - 1];
+  out[l - 1] = v;
+
+  return out;
+}
+
+const QRAuto = (() => {
+  const EXP = new Array(256), LOG = new Array(256);
+  for (let i = 0; i < 8; i++) EXP[i] = 1 << i;
+  for (let i = 8; i < 256; i++) EXP[i] = EXP[i-4] ^ EXP[i-5] ^ EXP[i-6] ^ EXP[i-8];
+  for (let i = 0; i < 255; i++) LOG[EXP[i]] = i;
+
+  const gexp = n => { while (n < 0) n += 255; while (n >= 256) n -= 255; return EXP[n]; };
+  const polyMul = (p1, p2) => {
+    const res = new Array(p1.length + p2.length - 1).fill(0);
+    for (let i = 0; i < p1.length; i++)
+      for (let j = 0; j < p2.length; j++)
+        res[i + j] ^= gexp(LOG[p1[i]] + LOG[p2[j]]);
+    return res;
+  };
+  const getRS = ecLen => {
+    let p = [1];
+    for (let i = 0; i < ecLen; i++) p = polyMul(p, [1, gexp(i)]);
+    return p;
+  };
+  const modPoly = (data, poly) => {
+    const res = data.slice();
+    for (let i = 0; i <= data.length - poly.length; i++) {
+      if (res[i] === 0) continue;
+      const factor = LOG[res[i]];
+      for (let j = 0; j < poly.length; j++) res[i + j] ^= gexp(LOG[poly[j]] + factor);
+    }
+    return res.slice(data.length - poly.length + 1);
+  };
+
+  const VER = 15, SIZE = VER * 4 + 17;
+  const DATA_CW = 520, EC_CW = 48;
+
+  function makeQR(bytes) {
+    if (bytes.length > 517) throw new Error("Payload too large (" + bytes.length + " bytes > 517 max)");
+    const m = Array.from({ length: SIZE }, () => new Array(SIZE).fill(null));
+    const res = Array.from({ length: SIZE }, () => new Array(SIZE).fill(false));
+
+    const setF = (r, c, v) => { if (r>=0 && r<SIZE && c>=0 && c<SIZE) { m[r][c] = v?1:0; res[r][c] = true; } };
+    const finder = (r, c) => {
+      for (let dr=-1; dr<=7; dr++) for (let dc=-1; dc<=7; dc++) {
+        const b = dr>=0 && dr<=6 && dc>=0 && dc<=6;
+        const o = dr===0 || dr===6 || dc===0 || dc===6;
+        const inC = dr>=2 && dr<=4 && dc>=2 && dc<=4;
+        setF(r+dr, c+dc, b && (o || inC));
+      }
+    };
+    const align = (r, c) => {
+      for (let dr=-2; dr<=2; dr++) for (let dc=-2; dc<=2; dc++)
+        setF(r+dr, c+dc, Math.abs(dr)===2 || Math.abs(dc)===2 || (dr===0 && dc===0));
+    };
+
+    finder(0, 0); finder(0, SIZE-7); finder(SIZE-7, 0);
+    const ap = [6, 26, 46, 66];
+    for (let r of ap) for (let c of ap) if (!res[r][c]) align(r, c);
+
+    for (let i=8; i<SIZE-8; i++) {
+      if (!res[6][i]) setF(6, i, i%2===0);
+      if (!res[i][6]) setF(i, 6, i%2===0);
+    }
+    for (let i=0; i<9; i++) if (i!==6) { res[8][i]=true; res[i][8]=true; }
+    for (let i=0; i<8; i++) { res[8][SIZE-1-i]=true; res[SIZE-1-i][8]=true; }
+    setF(SIZE-8, 8, 1);
+    for (let i=0; i<6; i++) for (let j=0; j<3; j++) { res[i][SIZE-11+j]=true; res[SIZE-11+j][i]=true; }
+
+    const bits = [];
+    const push = (v, l) => { for (let i=l-1; i>=0; i--) bits.push((v>>i)&1); };
+    push(4, 4); push(bytes.length, 16);
+    for (let b of bytes) push(b, 8);
+    push(0, 4);
+    while (bits.length % 8 !== 0) bits.push(0);
+
+    const cw = [];
+    for (let i=0; i<bits.length; i+=8) {
+      let v = 0; for (let j=0; j<8; j++) v = (v<<1)|bits[i+j];
+      cw.push(v);
+    }
+    const pad = [0xEC, 0x11];
+    let pi = 0; while (cw.length < DATA_CW) cw.push(pad[pi++ % 2]);
+
+    const b1 = cw.slice(0, 260), b2 = cw.slice(260, 520);
+    const rs = getRS(EC_CW);
+    const ec1 = modPoly(b1.concat(new Array(EC_CW).fill(0)), rs);
+    const ec2 = modPoly(b2.concat(new Array(EC_CW).fill(0)), rs);
+
+    const fin = [];
+    for (let i=0; i<260; i++) fin.push(b1[i], b2[i]);
+    for (let i=0; i<EC_CW; i++) fin.push(ec1[i], ec2[i]);
+
+    const allBits = [];
+    for (let b of fin) for (let i=7; i>=0; i--) allBits.push((b>>i)&1);
+
+    let bi = 0, up = true;
+    for (let col=SIZE-1; col>0; col-=2) {
+      if (col===6) col--;
+      for (let i=0; i<SIZE; i++) {
+        const r = up ? SIZE-1-i : i;
+        for (let dc=0; dc<2; dc++) {
+          const c = col-dc;
+          if (!res[r][c]) {
+            const bit = bi < allBits.length ? allBits[bi++] : 0;
+            m[r][c] = bit ^ ((r+c)%2===0 ? 1 : 0);
+          }
+        }
+      }
+      up = !up;
+    }
+
+    const fmt = 0x77C4;
+    const fR1 = [8,8,8,8,8,8,8,8,7,5,4,3,2,1,0];
+    const fC1 = [0,1,2,3,4,5,7,8,8,8,8,8,8,8,8];
+    const fR2 = [SIZE-1,SIZE-2,SIZE-3,SIZE-4,SIZE-5,SIZE-6,SIZE-7,8,8,8,8,8,8,8,8];
+    const fC2 = [8,8,8,8,8,8,8,SIZE-8,SIZE-7,SIZE-6,SIZE-5,SIZE-4,SIZE-3,SIZE-2,SIZE-1];
+    for (let i=0; i<15; i++) {
+      const bit = (fmt>>i)&1;
+      m[fR1[i]][fC1[i]] = bit; m[fR2[i]][fC2[i]] = bit;
+    }
+
+    const vInfo = 0x0F3B8;
+    for (let i=0; i<18; i++) {
+      const bit = (vInfo>>i)&1;
+      const r = Math.floor(i/3), c = SIZE-11+(i%3);
+      m[r][c] = bit; m[c][r] = bit;
+    }
+    return { m, SIZE };
+  }
+  return { makeQR };
+})();
+
+function build() {
+  if (!protoBuffer || !bfBuffer) {
+    log("ERROR: Missing sploit_proto.bin or blowfish_processed.bin!");
+    return;
+  }
+
+  try {
+    const mode = document.getElementById("modeSelect").value;
+    const text = document.getElementById("payloadText").value || "Lol";
+    const raw = new Uint8Array(protoBuffer.slice(0));
+    const view = new DataView(raw.buffer);
+
+    if (mode === "exploit") {
+      const msgBytes = new TextEncoder().encode(text);
+      const ropOffset = 0xA8;
+      for (let i = 0; i < 64; i++) {
+        if (ropOffset + i < raw.length) raw[ropOffset + i] = 0x41;
+      }
+      for (let i = 0; i < msgBytes.length; i++) {
+        if (ropOffset + 64 + i < raw.length) raw[ropOffset + 64 + i] = msgBytes[i];
+      }
+      if (ropOffset + 64 + msgBytes.length < raw.length) {
+        raw[ropOffset + 64 + msgBytes.length] = 0x00;
+      }
+      const payloadLen = 64 + msgBytes.length + 4 + (0xA8 - 0x64);
+      view.setUint32(0x60, payloadLen, true);
+      log("Injected payload: '" + text + "'");
+    } else {
+      log("Using unmodified sploit_proto.bin");
+    }
+
+    const lz = compressLZ10(raw);
+    const validSlice = lz.data.slice(0, lz.data.length - lz.padding);
+    const crc = calcCRC(validSlice);
+
+    const packed = new Uint8Array(lz.data.length + 7);
+    packed[0] = 0x80 | (lz.padding & 0x7);
+    packed[3] = crc & 0xFF;
+    packed[4] = (crc >>> 8) & 0xFF;
+    packed[5] = (crc >>> 16) & 0xFF;
+    packed[6] = (crc >>> 24) & 0xFF;
+    packed.set(lz.data, 7);
+
+    const encrypted = encryptBlowfish(packed, bfBuffer);
+    log("Final QR byte size: " + encrypted.length + " bytes");
+
+    const qr = QRAuto.makeQR(encrypted);
+    const canvas = document.getElementById("qrCanvas");
+    const scale = 6;
+    canvas.width = qr.SIZE * scale;
+    canvas.height = qr.SIZE * scale;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#000000";
+
+    for (let r = 0; r < qr.SIZE; r++) {
+      for (let c = 0; c < qr.SIZE; c++) {
+        if (qr.m[r][c] === 1) ctx.fillRect(c * scale, r * scale, scale, scale);
+      }
+    }
+
+    document.getElementById("qr-wrap").style.display = "block";
+    document.getElementById("dlBtn").style.display = "block";
+    log("SUCCESS: Ready to scan!");
+  } catch (e) {
+    log("ERROR: " + e.message);
+  }
+}
+
+document.getElementById("buildBtn").addEventListener("click", build);
+
+document.getElementById("dlBtn").addEventListener("click", () => {
+  const canvas = document.getElementById("qrCanvas");
+  const a = document.createElement("a");
+  a.href = canvas.toDataURL("image/png");
+  a.download = "cubic_ninja_qr.png";
+  a.click();
+});
+
+document.getElementById("manualBtn").addEventListener("click", async () => {
+  const f1 = document.getElementById("protoFile").files[0];
+  const f2 = document.getElementById("bfFile").files[0];
+  if (!f1 || !f2) {
+    log("Please select both .bin files first.");
+    return;
+  }
+  protoBuffer = await f1.arrayBuffer();
+  bfBuffer = await f2.arrayBuffer();
+  log("Manually loaded both files.");
+  build();
+});
+
+(async () => {
+  try {
+    const [r1, r2] = await Promise.all([
+      fetch("./sploit_proto.bin"),
+      fetch("./blowfish_processed.bin")
+    ]);
+    if (!r1.ok || !r2.ok) throw new Error("HTTP " + r1.status + " / " + r2.status);
+    protoBuffer = await r1.arrayBuffer();
+    bfBuffer = await r2.arrayBuffer();
+    log("Loaded sploit_proto.bin (" + protoBuffer.byteLength + " B) & blowfish_processed.bin (" + bfBuffer.byteLength + " B)");
+    build();
+  } catch (e) {
+    log("Auto-fetch unavailable (" + e.message + "). Use manual file picker below.");
+    document.getElementById("manualCard").style.display = "block";
+  }
+})();
+</script>
+</body>
+</html>
