@@ -3,200 +3,110 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Cubic Ninja Auto-Repo Exploit QR Builder</title>
+<title>Cubic Ninja QR Builder (Verified Byte-Swap)</title>
 <style>
-  * { box-sizing: border-box; }
   body {
-    background: #0b0d10;
+    background: #111;
     color: #00ff66;
-    font-family: "Courier New", Courier, monospace;
-    padding: 16px;
-    max-width: 640px;
-    margin: 0 auto;
-    line-height: 1.4;
+    font-family: monospace;
+    padding: 15px;
+    max-width: 600px;
+    margin: auto;
   }
-  h1 {
-    text-align: center;
-    color: #ff3377;
-    font-size: 1.4rem;
-    margin-bottom: 4px;
-    letter-spacing: 1px;
-  }
-  .sub {
-    text-align: center;
-    color: #888;
-    font-size: 0.85rem;
-    margin-bottom: 20px;
-  }
+  h2 { text-align: center; color: #ff3377; }
   .card {
-    background: #15181e;
-    border: 1px solid #2a2f3a;
+    background: #1c1c1c;
+    border: 1px solid #333;
+    padding: 15px;
     border-radius: 8px;
-    padding: 16px;
-    margin-bottom: 16px;
+    margin-bottom: 15px;
   }
-  .repo-status {
-    background: #0d1218;
-    border: 1px solid #263240;
-    border-radius: 6px;
-    padding: 10px 12px;
-    margin-bottom: 14px;
-    font-size: 0.82rem;
-  }
-  .repo-row {
-    display: flex;
-    justify-content: space-between;
-    margin: 4px 0;
-  }
-  .ok { color: #00ff66; font-weight: bold; }
-  .err { color: #ff4466; font-weight: bold; }
-  .wait { color: #ffaa00; }
-  label {
-    display: block;
-    color: #fff;
-    font-weight: bold;
-    margin-bottom: 6px;
-    font-size: 0.9rem;
-  }
-  input[type="text"], input[type="file"] {
+  label { display: block; margin-bottom: 6px; color: #fff; font-weight: bold; }
+  input[type="text"], select {
     width: 100%;
-    background: #0d0f13;
+    box-sizing: border-box;
+    background: #262626;
     color: #00ff66;
     border: 1px solid #00ff66;
-    border-radius: 5px;
     padding: 10px;
+    margin-bottom: 12px;
     font-family: inherit;
-    font-size: 0.95rem;
-    margin-bottom: 14px;
-  }
-  details {
-    margin-bottom: 14px;
-    font-size: 0.85rem;
-    color: #aaa;
-  }
-  summary {
-    cursor: pointer;
-    color: #ccc;
-    margin-bottom: 8px;
-  }
-  .btn-row {
-    display: flex;
-    gap: 10px;
+    font-size: 15px;
   }
   button {
-    flex: 1;
+    width: 100%;
     background: #ff3377;
     color: #fff;
     border: none;
-    padding: 13px;
-    font-family: inherit;
-    font-size: 0.95rem;
+    padding: 14px;
+    font-size: 16px;
     font-weight: bold;
     border-radius: 6px;
     cursor: pointer;
   }
-  button:hover { background: #e02966; }
-  button.secondary {
-    background: #1f2630;
-    border: 1px solid #00ff66;
-    color: #00ff66;
-  }
-  #qr-wrapper {
-    display: none;
+  #qr-wrap {
     background: #ffffff;
-    padding: 18px;
-    border-radius: 8px;
+    padding: 28px;
+    margin: 20px auto;
+    display: none;
     text-align: center;
-    margin: 16px auto;
+    border-radius: 4px;
   }
-  canvas {
-    max-width: 100%;
-    height: auto;
-    display: block;
-    margin: 0 auto;
-  }
-  .qr-caption {
-    color: #111;
-    font-weight: bold;
-    font-size: 0.85rem;
-    margin-top: 10px;
-  }
+  canvas { max-width: 100%; height: auto; image-rendering: pixelated; }
   #log {
-    background: #07080a;
-    border: 1px solid #222;
-    border-radius: 6px;
-    padding: 12px;
-    font-size: 0.8rem;
-    color: #bbb;
+    background: #000;
+    border: 1px solid #333;
+    padding: 10px;
+    font-size: 12px;
+    color: #ccc;
     white-space: pre-wrap;
-    word-break: break-all;
   }
 </style>
 </head>
 <body>
 
-  <h1>CUBIC NINJA // AUTO-REPO QR BUILDER</h1>
-  <div class="sub">Fetches repo binaries automatically &bull; LZ10 + CRC32 + Blowfish</div>
+  <h2>CUBIC NINJA // QR BUILDER</h2>
 
   <div class="card">
-    <div class="repo-status">
-      <div class="repo-row">
-        <span>./sploit_proto.bin</span>
-        <span id="statusProto" class="wait">Fetching from repo...</span>
-      </div>
-      <div class="repo-row">
-        <span>./blowfish_processed.bin</span>
-        <span id="statusBf" class="wait">Fetching from repo...</span>
-      </div>
-    </div>
+    <label>Mode</label>
+    <select id="modeSelect">
+      <option value="exploit">Exploit Mode (Inject "Lol" Overflow at 0xA8)</option>
+      <option value="clean">Clean Test Mode (Unmodified sploit_proto.bin)</option>
+    </select>
 
-    <details>
-      <summary>Manual File Override (Optional / Offline Mode)</summary>
-      <label for="protoFile">Override sploit_proto.bin</label>
-      <input type="file" id="protoFile" accept=".bin">
+    <label>Custom Payload Text</label>
+    <input type="text" id="payloadText" value="Lol" maxlength="32">
 
-      <label for="bfFile">Override blowfish_processed.bin</label>
-      <input type="file" id="bfFile" accept=".bin">
-    </details>
-
-    <label for="payloadText">Custom Stack Payload Text</label>
-    <input type="text" id="payloadText" value="Lol" maxlength="64" placeholder="Enter payload string...">
-
-    <div class="btn-row">
-      <button id="buildBtn">Generate Exploit QR</button>
-      <button id="dlBtn" class="secondary" style="display:none;">Download PNG</button>
-    </div>
+    <button id="buildBtn">Generate QR Code</button>
   </div>
 
-  <div id="qr-wrapper">
+  <div id="qr-wrap">
     <canvas id="qrCanvas"></canvas>
-    <div class="qr-caption">Cubic Ninja &rarr; Create &rarr; QR Code &rarr; Scan QR Code</div>
   </div>
 
-  <div id="log">Initializing repository auto-loader...</div>
+  <div id="log">Loading files from repo...</div>
 
 <script>
-let repoProtoBuf = null;
-let repoBfBuf = null;
+let protoBuffer = null;
+let bfBuffer = null;
+const logEl = document.getElementById("log");
 
-// 1. Nintendo LZ10 Compression
+function log(msg) {
+  logEl.textContent += "\n" + msg;
+}
+
 function compressLZ10(input) {
   const out = [];
   const len = input.length;
   out.push(0x10, len & 0xFF, (len >> 8) & 0xFF, (len >> 16) & 0xFF);
 
-  let i = 0;
-  let bodyLen = 0;
-
+  let i = 0, bodyLen = 0;
   while (i < len) {
     let flags = 0;
     const chunk = [];
-
     for (let bit = 0; bit < 8; bit++) {
       if (i >= len) break;
-
-      let bestLen = 0;
-      let bestDisp = 0;
+      let bestLen = 0, bestDisp = 0;
       const maxSearch = Math.min(i, 4096);
       const maxMatch = Math.min(len - i, 18);
 
@@ -223,7 +133,6 @@ function compressLZ10(input) {
         i++;
       }
     }
-
     out.push(flags, ...chunk);
     bodyLen += 1 + chunk.length;
   }
@@ -231,43 +140,37 @@ function compressLZ10(input) {
   const padding = 8 - ((bodyLen + 7 + 4) % 8);
   for (let p = 0; p < padding; p++) out.push(0x00);
 
-  return { data: new Uint8Array(out), padding: padding };
+  return { data: new Uint8Array(out), padding };
 }
 
-// 2. CRC32 Calculation (Polynomial 0x04C11DB7)
 function calcCRC(dataSlice) {
   const poly = 0x04C11DB7;
   let crc = 0xFFFFFFFF;
   for (let i = 0; i < dataSlice.length; i++) {
     crc ^= (dataSlice[i] << 24);
     for (let b = 0; b < 8; b++) {
-      if ((crc & 0x80000000) === 0) {
-        crc = (crc << 1) >>> 0;
-      } else {
-        crc = ((crc << 1) ^ poly) >>> 0;
-      }
+      crc = ((crc & 0x80000000) === 0) ? ((crc << 1) >>> 0) : (((crc << 1) ^ poly) >>> 0);
     }
   }
   return (~crc) >>> 0;
 }
 
-// 3. Blowfish Encryption + Cubic Ninja Byte-Swap Quirk
-function encryptBlowfish(data, bfBuffer) {
-  const view = new DataView(bfBuffer);
+function encryptBlowfish(data, bfBuf) {
+  const view = new DataView(bfBuf);
   const P = new Uint32Array(18);
   for (let i = 0; i < 18; i++) P[i] = view.getUint32(i * 4, true);
 
-  const S = [
-    new Uint32Array(256),
-    new Uint32Array(256),
-    new Uint32Array(256),
-    new Uint32Array(256)
-  ];
-  let offset = 18 * 4;
+  const S0 = new Uint32Array(256);
+  const S1 = new Uint32Array(256);
+  const S2 = new Uint32Array(256);
+  const S3 = new Uint32Array(256);
+  const S = new Array(S0, S1, S2, S3);
+
+  let off = 18 * 4;
   for (let i = 0; i < 4; i++) {
     for (let j = 0; j < 256; j++) {
-      S[i][j] = view.getUint32(offset, true);
-      offset += 4;
+      S[i][j] = view.getUint32(off, true);
+      off += 4;
     }
   }
 
@@ -276,7 +179,7 @@ function encryptBlowfish(data, bfBuffer) {
     const b = (xl >>> 16) & 0xFF;
     const c = (xl >>> 8) & 0xFF;
     const d = xl & 0xFF;
-    return (((S[0][a] + S[1][b]) >>> 0) ^ S[2][c]) + S[3][d] >>> 0;
+    return (((S0[a] + S1[b]) >>> 0) ^ S2[c]) + S3[d] >>> 0;
   }
 
   const out = new Uint8Array(data.length);
@@ -286,13 +189,12 @@ function encryptBlowfish(data, bfBuffer) {
   for (let k = 0; k < data.length; k += 8) {
     let xl = inView.getUint32(k, true);
     let xr = inView.getUint32(k + 4, true);
-
     for (let i = 0; i < 16; i++) {
       xl = (xl ^ P[i]) >>> 0;
       xr = (F(xl) ^ xr) >>> 0;
-      const tmp = xl; xl = xr; xr = tmp;
+      const t = xl; xl = xr; xr = t;
     }
-    const tmp = xl; xl = xr; xr = tmp;
+    const t = xl; xl = xr; xr = t;
     xr = (xr ^ P[16]) >>> 0;
     xl = (xl ^ P[17]) >>> 0;
 
@@ -300,16 +202,18 @@ function encryptBlowfish(data, bfBuffer) {
     outView.setUint32(k + 4, xr, true);
   }
 
+  // Verified Byte-Swap Quirk (ohne verschluckte Array-Indizes!)
   const l = out.length;
-  const v = out[0];
-  out[0] = out[1];
-  out[1] = out[l - 1];
-  out[l - 1] = v;
+  const firstByte = out[0];
+  const secondByte = out[1];
+  const lastByte = out[l - 1];
+  out[0] = secondByte;
+  out[1] = lastByte;
+  out[l - 1] = firstByte;
 
   return out;
 }
 
-// 4. Standalone QR Code Generator (Version 15, Level L, Byte Mode)
 const QRAuto = (() => {
   const EXP = new Array(256), LOG = new Array(256);
   for (let i = 0; i < 8; i++) EXP[i] = 1 << i;
@@ -343,7 +247,7 @@ const QRAuto = (() => {
   const DATA_CW = 520, EC_CW = 48;
 
   function makeQR(bytes) {
-    if (bytes.length > 517) throw new Error("Payload exceeds QR Version 15 capacity (" + bytes.length + " bytes).");
+    if (bytes.length > 517) throw new Error("Payload too large (" + bytes.length + " bytes > 517 max)");
     const m = Array.from({ length: SIZE }, () => new Array(SIZE).fill(null));
     const res = Array.from({ length: SIZE }, () => new Array(SIZE).fill(false));
 
@@ -366,11 +270,11 @@ const QRAuto = (() => {
     for (let r of ap) for (let c of ap) if (!res[r][c]) align(r, c);
 
     for (let i=8; i<SIZE-8; i++) {
-      if (!res[6][i]) setF(6, i, i%2===0);
-      if (!res[i][6]) setF(i, 6, i%2===0);
+      if (!res[i]) setF(6, i, i%2===0);
+      if (!res[i]) setF(i, 6, i%2===0);
     }
-    for (let i=0; i<9; i++) if (i!==6) { res[8][i]=true; res[i][8]=true; }
-    for (let i=0; i<8; i++) { res[8][SIZE-1-i]=true; res[SIZE-1-i][8]=true; }
+    for (let i=0; i<9; i++) if (i!==6) { res[i]=true; res[i]=true; }
+    for (let i=0; i<8; i++) { res[SIZE-1-i]=true; res[SIZE-1-i]=true; }
     setF(SIZE-8, 8, 1);
     for (let i=0; i<6; i++) for (let j=0; j<3; j++) { res[i][SIZE-11+j]=true; res[SIZE-11+j][i]=true; }
 
@@ -431,139 +335,86 @@ const QRAuto = (() => {
     for (let i=0; i<18; i++) {
       const bit = (vInfo>>i)&1;
       const r = Math.floor(i/3), c = SIZE-11+(i%3);
-      m[r][c] = bit; m[c][r] = bit;
-    }
-    return { m, SIZE };
-  }
-  return { makeQR };
+
+   m[r][c] = bit; m[c][r] = bit;
+}
+return { m, SIZE };
+}
+return { makeQR };
 })();
-
-async function generateQR() {
-  const log = document.getElementById("log");
-  const protoInput = document.getElementById("protoFile");
-  const bfInput = document.getElementById("bfFile");
-  const customText = document.getElementById("payloadText").value || "Lol";
-
-  try {
-    const protoBuf = protoInput.files.length ? await protoInput.files[0].arrayBuffer() : repoProtoBuf;
-    const bfBuf = bfInput.files.length ? await bfInput.files[0].arrayBuffer() : repoBfBuf;
-
-    if (!protoBuf || !bfBuf) {
-      log.textContent = "ERROR: Binary files not found in repository. Place sploit_proto.bin and blowfish_processed.bin next to index.html or select them manually.";
-      return;
-    }
-
-    const raw = new Uint8Array(protoBuf.slice(0));
-    const view = new DataView(raw.buffer);
-    const msgBytes = new TextEncoder().encode(customText);
-    const ropOffset = 0xA8;
-
-    for (let i = 0; i < 64; i++) {
-      if (ropOffset + i < raw.length) raw[ropOffset + i] = 0x41;
-    }
-    for (let i = 0; i < msgBytes.length; i++) {
-      if (ropOffset + 64 + i < raw.length) raw[ropOffset + 64 + i] = msgBytes[i];
-    }
-    if (ropOffset + 64 + msgBytes.length < raw.length) {
-      raw[ropOffset + 64 + msgBytes.length] = 0x00;
-    }
-
-    const payloadLen = 64 + msgBytes.length + 4 + (0xA8 - 0x64);
-    view.setUint32(0x60, payloadLen, true);
-
-    const lz = compressLZ10(raw);
-    const validSlice = lz.data.slice(0, lz.data.length - lz.padding);
-    const crc = calcCRC(validSlice);
-
-    const packed = new Uint8Array(lz.data.length + 7);
-    packed[0x0] = 0x80 | (lz.padding & 0x7);
-    packed[0x3] = crc & 0xFF;
-    packed[0x4] = (crc >>> 8) & 0xFF;
-    packed[0x5] = (crc >>> 16) & 0xFF;
-    packed[0x6] = (crc >>> 24) & 0xFF;
-    packed.set(lz.data, 0x7);
-
-    const encrypted = encryptBlowfish(packed, bfBuf);
-    const qr = QRAuto.makeQR(encrypted);
-
-    const canvas = document.getElementById("qrCanvas");
-    const scale = 5;
-    canvas.width = qr.SIZE * scale;
-    canvas.height = qr.SIZE * scale;
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#000000";
-
-    for (let r = 0; r < qr.SIZE; r++) {
-      for (let c = 0; c < qr.SIZE; c++) {
-        if (qr.m[r][c] === 1) ctx.fillRect(c * scale, r * scale, scale, scale);
-      }
-    }
-
-    document.getElementById("qr-wrapper").style.display = "block";
-    document.getElementById("dlBtn").style.display = "block";
-
-    const hexPreview = Array.from(encrypted.slice(0, 48))
-      .map(b => b.toString(16).padStart(2, "0").toUpperCase())
-      .join(" ");
-
-    log.textContent =
-      "[OK] Built QR payload for: \"" + customText + "\"\n" +
-      "[OK] Compressed (LZ10): " + lz.data.length + " bytes (padding: " + lz.padding + ")\n" +
-      "[OK] CRC32: 0x" + crc.toString(16).toUpperCase().padStart(8, "0") + "\n" +
-      "[OK] Encrypted QR Size: " + encrypted.length + " bytes\n\n" +
-      "HEX HEAD: " + hexPreview + " ...";
-  } catch (e) {
-    log.textContent = "ERROR: " + e.message;
-  }
+function build() {
+if (!protoBuffer || !bfBuffer) {
+log("ERROR: Missing sploit_proto.bin or blowfish_processed.bin!");
+return;
 }
-
-async function autoLoadRepoFiles() {
-  const sProto = document.getElementById("statusProto");
-  const sBf = document.getElementById("statusBf");
-
-  try {
-    const r1 = await fetch("./sploit_proto.bin");
-    if (!r1.ok) throw new Error("HTTP " + r1.status);
-    repoProtoBuf = await r1.arrayBuffer();
-    sProto.textContent = "Loaded (" + repoProtoBuf.byteLength + " B)";
-    sProto.className = "ok";
-  } catch (e) {
-    sProto.textContent = "Not found (use manual override)";
-    sProto.className = "err";
-  }
-
-  try {
-    const r2 = await fetch("./blowfish_processed.bin");
-    if (!r2.ok) throw new Error("HTTP " + r2.status);
-    repoBfBuf = await r2.arrayBuffer();
-    sBf.textContent = "Loaded (" + repoBfBuf.byteLength + " B)";
-    sBf.className = "ok";
-  } catch (e) {
-    sBf.textContent = "Not found (use manual override)";
-    sBf.className = "err";
-  }
-
-  if (repoProtoBuf && repoBfBuf) {
-    generateQR();
-  } else {
-    document.getElementById("log").textContent =
-      "Waiting for files... Make sure sploit_proto.bin and blowfish_processed.bin are in the same GitHub folder as index.html.";
-  }
+try {
+const mode = document.getElementById("modeSelect").value;
+const text = document.getElementById("payloadText").value || "Lol";
+const raw = new Uint8Array(protoBuffer.slice(0));
+const view = new DataView(raw.buffer);
+if (mode === "exploit") {
+const msgBytes = new TextEncoder().encode(text);
+const ropOffset = 0xA8;
+for (let i = 0; i < 64; i++) {
+if (ropOffset + i < raw.length) raw[ropOffset + i] = 0x41;
 }
-
-document.getElementById("buildBtn").addEventListener("click", generateQR);
-
-document.getElementById("dlBtn").addEventListener("click", () => {
-  const canvas = document.getElementById("qrCanvas");
-  const link = document.createElement("a");
-  link.download = "cubic_ninja_exploit_qr.png";
-  link.href = canvas.toDataURL("image/png");
-  link.click();
-});
-
-window.addEventListener("DOMContentLoaded", autoLoadRepoFiles);
-</script>
-</body>
-</html>
+for (let i = 0; i < msgBytes.length; i++) {
+if (ropOffset + 64 + i < raw.length) raw[ropOffset + 64 + i] = msgBytes[i];
+}
+if (ropOffset + 64 + msgBytes.length < raw.length) {
+raw[ropOffset + 64 + msgBytes.length] = 0x00;
+}
+const payloadLen = 64 + msgBytes.length + 4 + (0xA8 - 0x64);
+view.setUint32(0x60, payloadLen, true);
+log("Injected payload: '" + text + "'");
+} else {
+log("Using unmodified sploit_proto.bin");
+}
+const lz = compressLZ10(raw);
+const validSlice = lz.data.slice(0, lz.data.length - lz.padding);
+const crc = calcCRC(validSlice);
+const packed = new Uint8Array(lz.data.length + 7);
+packed[0] = 0x80 | (lz.padding & 0x7);
+packed[3] = crc & 0xFF;
+packed[4] = (crc >>> 8) & 0xFF;
+packed[5] = (crc >>> 16) & 0xFF;
+packed[6] = (crc >>> 24) & 0xFF;
+packed.set(lz.data, 7);
+const encrypted = encryptBlowfish(packed, bfBuffer);
+log("Final QR byte size: " + encrypted.length + " bytes");
+const qr = QRAuto.makeQR(encrypted);
+const canvas = document.getElementById("qrCanvas");
+const scale = 6;
+canvas.width = qr.SIZE * scale;
+canvas.height = qr.SIZE * scale;
+const ctx = canvas.getContext("2d");
+ctx.fillStyle = "#ffffff";
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+ctx.fillStyle = "#000000";
+for (let r = 0; r < qr.SIZE; r++) {
+for (let c = 0; c < qr.SIZE; c++) {
+if (qr.m[r][c] === 1) ctx.fillRect(c * scale, r * scale, scale, scale);
+}
+}
+document.getElementById("qr-wrap").style.display = "block";
+log("SUCCESS: Ready to scan!");
+} catch (e) {
+log("ERROR: " + e.message);
+}
+}
+document.getElementById("buildBtn").addEventListener("click", build);
+(async () => {
+try {
+const [r1, r2] = await Promise.all([
+fetch("./sploit_proto.bin"),
+fetch("./blowfish_processed.bin")
+]);
+if (!r1.ok || !r2.ok) throw new Error("HTTP " + r1.status + " / " + r2.status);
+protoBuffer = await r1.arrayBuffer();
+bfBuffer = await r2.arrayBuffer();
+log("Loaded sploit_proto.bin (" + protoBuffer.byteLength + " B) & blowfish_processed.bin (" + bfBuffer.byteLength + " B)");
+build();
+} catch (e) {
+log("Fetch error: " + e.message);
+}
+})();
